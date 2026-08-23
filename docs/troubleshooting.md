@@ -87,8 +87,8 @@ The model you are attempting to pull requires a newer version of Ollama.
 
 ```bash
 docker exec ollama-k40c ollama -v
-# 期待例: 2.2.3-k40
-# まだ 0.5.x なら本リポジトリの Dockerfile で再ビルド / 再デプロイ
+# 期待例: 2.3.0-k40
+# まだ 0.5.x / 2.2.x なら本リポジトリの Dockerfile で再ビルド / 再デプロイ
 ```
 
 ビルド待ちの一時回避（Qwen2.5 蒸留）:
@@ -97,7 +97,27 @@ docker exec ollama-k40c ollama -v
 docker exec ollama-k40c ollama pull deepseek-r1:7b
 ```
 
-### 7. Hub の `dogkeeper886/ollama37` を K40 に載せた
+### 7. `qwen35.rope.dimension_sections` … expected 3, got 4（ornith / 新 Qwen3.5 GGUF）
+
+**症状:**
+
+```text
+Error: 500 Internal Server Error: llama runner process has terminated:
+error loading model: ... key qwen35.rope.dimension_sections has wrong array length;
+expected 3, got 4
+```
+
+**原因:** ollama37 の llama.cpp が旧形式（長さ 3）固定。`ornith-1.5` など新しい library GGUF は長さ 4。
+
+**対処:** 本リポジトリの **v2.3.0-k40**（`apply-qwen35-rope-sections.sh` 込み）を再ビルドしてデプロイ。
+
+```bash
+docker exec ollama-k40c ollama -v
+# 期待: 2.3.0-k40
+docker exec ollama-k40c ollama run ornith-1.5:9b "hi"
+```
+
+### 8. Hub の `dogkeeper886/ollama37` を K40 に載せた
 
 **症状:** モデルロード失敗、CUBIN / arch 不一致、GPU フォールバック。
 
@@ -110,8 +130,8 @@ docker exec ollama-k40c ollama pull deepseek-r1:7b
 ```bash
 docker exec ollama-k40c ollama -v
 docker exec ollama-k40c nvidia-smi
-docker exec ollama-k40c ollama pull deepseek-r1
-docker exec ollama-k40c ollama run deepseek-r1 "1+1は？"
+docker exec ollama-k40c ollama pull ornith-1.5:9b
+docker exec ollama-k40c ollama run ornith-1.5:9b "1+1は？"
 curl -s http://127.0.0.1:11434/api/tags | head -c 300
 ```
 

@@ -1,7 +1,6 @@
 # Patches / deltas vs ollama37 (K80)
 
-This lab does **not** vendor a static git patch against upstream Ollama.
-It builds [dogkeeper886/ollama37](https://github.com/dogkeeper886/ollama37) and changes only what K40 needs.
+This lab builds [dogkeeper886/ollama37](https://github.com/dogkeeper886/ollama37) and applies only what K40 / library skew needs.
 
 ## CUDA architecture (required)
 
@@ -20,6 +19,19 @@ The Dockerfile keeps that preset’s toolchain but overrides:
 so the image contains native CUBIN for Tesla K40 (`sm_35`) only.
 
 **Do not** run `dogkeeper886/ollama37` from Docker Hub on a K40 — those binaries have no `sm_35` CUBIN.
+
+## `apply-qwen35-rope-sections.sh` (required for ornith-1.5)
+
+ollama37 (through `v2.3.0`) still loads `qwen35.rope.dimension_sections` as length **3**.  
+Newer Ollama library GGUFs (including `ornith-1.5:9b`) ship length **4**.
+
+Without the patch:
+
+```text
+key qwen35.rope.dimension_sections has wrong array length; expected 3, got 4
+```
+
+The script rewrites the loader to try length 4 first, then fall back to 3, so existing qwen3.5 and ornith both load.
 
 ## Go CC floor (optional / legacy)
 

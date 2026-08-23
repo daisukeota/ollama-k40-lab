@@ -8,11 +8,11 @@
 # those ship sm_37+ only.
 #
 # Toolchain: dogkeeper886/ollama37-builder (Rocky 8, CUDA 11.4, GCC 10, CMake 4, Go)
-# Source pin: OLLAMA37_REF (default v2.2.3)
+# Source pin: OLLAMA37_REF (default v2.3.0 — ornith renderer/parser + qwen3.5 clamps)
 # =============================================================================
 
-ARG OLLAMA37_REF=v2.2.3
-ARG OLLAMA_VERSION=2.2.3-k40
+ARG OLLAMA37_REF=v2.3.0
+ARG OLLAMA_VERSION=2.3.0-k40
 ARG CMAKE_CUDA_ARCHITECTURES=35-real
 
 # -----------------------------------------------------------------------------
@@ -33,6 +33,11 @@ WORKDIR /usr/local/src
 RUN git clone --depth 1 --branch "${OLLAMA37_REF}" https://github.com/dogkeeper886/ollama37.git
 
 WORKDIR /usr/local/src/ollama37
+
+# Accept qwen35.rope.dimension_sections length 3 (legacy) or 4 (ornith / new library GGUF).
+COPY patches/apply-qwen35-rope-sections.sh /tmp/apply-qwen35-rope-sections.sh
+RUN sed -i 's/\r$//' /tmp/apply-qwen35-rope-sections.sh \
+    && bash /tmp/apply-qwen35-rope-sections.sh
 
 # If a Go-side CC floor still exists (older layouts), lower it to 3.5.
 RUN set -eux; \

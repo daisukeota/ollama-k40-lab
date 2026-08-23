@@ -14,16 +14,24 @@ Host driver should stay on the **470** branch (last Kepler support).
 | CMake preset base | `CUDA 11 K80` | same preset + **arch override** |
 | CUBIN | `37-real` … `86-real` | **`35-real` only** |
 | Hub runtime image | `dogkeeper886/ollama37` | **do not use on K40** |
-| Default pin | Hub `v2.2.3` / `latest` | `OLLAMA37_REF=v2.2.3` |
+| Default pin | Hub `v2.3.0` / `latest` | `OLLAMA37_REF=v2.3.0` |
 
 k80-lab は公開イメージを pull するラボ。こちらは **同じフォークを sm_35 向けに再ビルド**する。
 
 ## Version strings
 
-- Git tag of the fork: `OLLAMA37_REF` (default `v2.2.3`)
-- Baked `ollama -v`: `OLLAMA_VERSION` (default `2.2.3-k40`)
+- Git tag of the fork: `OLLAMA37_REF` (default `v2.3.0`)
+- Baked `ollama -v`: `OLLAMA_VERSION` (default `2.3.0-k40`)
 
-These are **not** upstream `ollama/ollama` `v0.x` tags. ollama37 uses its own `v2.x` lineage while selectively porting modern model support (Qwen3, Gemma 4, deepseek-r1, …).
+These are **not** upstream `ollama/ollama` `v0.x` tags. ollama37 uses its own `v2.x` lineage while selectively porting modern model support (Qwen3.5, ornith, Gemma 4, …).
+
+## K40 lab patches
+
+Applied after clone (see `patches/`):
+
+| Patch | Why |
+|-------|-----|
+| `apply-qwen35-rope-sections.sh` | ollama37’s llama.cpp expects `qwen35.rope.dimension_sections` length **3**; library `ornith-1.5` GGUF ships length **4**. Accept both so qwen3.5 and ornith load. |
 
 ## CMake architecture override
 
@@ -69,4 +77,5 @@ ollama37 v2.x is far past Ollama 0.5.0; JSON Schema in `/api/chat` `format` is e
 | Port already in use | Stop previous `ollama-k40c-v0314` on 11434 |
 | Container sees 0 GPUs | Host `nvidia-modprobe -u -c=0`; pin `NVIDIA_VISIBLE_DEVICES=0` |
 | `pull ... 412` on deepseek-r1 | Still on old v0.5.4 image — redeploy this ollama37-based build |
+| `rope.dimension_sections` … expected 3, got 4 | Need `v2.3.0-k40` image with `apply-qwen35-rope-sections.sh` |
 | PaddleOCR also on this host | Do **not** give Paddle the K40; use GPU 1 or CPU |
