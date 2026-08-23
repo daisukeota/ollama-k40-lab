@@ -52,6 +52,88 @@ Nvidia GPU detected ... Tesla K40c ... vram=11441 MiB
 
 ドライバを 525+ に上げると **K40 が消えます**。上げないでください。
 
+### 3b. モデル未ロードなのに K40 が GPU-Util 100% / VRAM 0 / Processes 空
+
+**症状:**
+
+```text
+| 0 Tesla K40c ... | 0MiB / 11441MiB | 100% |
+| Processes: (GPU 0 に何も無い) |
+```
+
+電力もアイドルより高い（例: ~70W）。GeForce（GPU 1）の python は無関係。
+
+**原因:** 直前の CUDA 異常終了（例: ornith の `qwen3vl_merger` SIGSEGV）後に、ドライバ 470 + Kepler で **計算状態だけ残る**ことがある。プロセス表に出ない「ゾンビ busy」。
+
+**対処（ホスト sapphire、この順）:**
+
+```bash
+# 誰が /dev/nvidia0 を掴んでいるか（psmisc が無い場合は apt install psmisc）
+sudo fuser -v /dev/nvidia0 /dev/nvidia-uvm 2>&1 || true
+docker ps --format '{{.Names}}' | grep -i ollama || true
+
+# Ollama を止めてから GPU reset
+docker stop ollama-k40c 2>/dev/null || true
+sudo nvidia-smi --gpu-reset -i 0
+nvidia-smi -i 0 --query-gpu=utilization.gpu,memory.used,power.draw,pstate --format=csv
+
+# Persistence Mode（K40 で Util 100% / P0 張り付きを抑える）
+# -pm 1 が Unknown Error → persistenced が動いていない
+sudo apt-get install -y nvidia-persistenced psmisc 2>/dev/null || true
+sudo systemctl enable --now nvidia-persistenced
+# または: sudo nvidia-persistenced --user
+sudo nvidia-smi -i 0 -pm 1
+nvidia-modprobe -u -c=0
+nvidia-smi -i 0 --query-gpu=utilization.gpu,memory.used,power.draw,pstate,persistence_mode --format=csv
+
+docker start ollama-k40c
+```
+
+復旧の目安: **Persistence-M = On**、Util が低い、電力が下がる（アイドルで ~20–40W 付近が多い）。  
+reset 後も VRAM 0 のまま Util 100% / P0 / ~70W で `-pm 1` 失敗、という組み合わせは「ゾンビ計算」より **persistenced 不整合 + Kepler のメーター張り付き**が多いです。
+
+**`-pm 1` → Unknown Error（sapphire で実測）:**
+
+`nvidia-smi` が **Driver 470.x** なのに、Debian の `nvidia-persistenced` が **550.x** など別世代だと失敗する。
+
+```bash
+nvidia-smi | head -3
+nvidia-persistenced --version 2>&1 || true
+dpkg -l 'nvidia-persistenced' 'nvidia-driver*' 'nvidia-legacy*' 2>/dev/null | grep -E '^ii|^hi'
+
+# 550 系 daemon を止め、470 と同世代の persistenced を使う
+sudo systemctl stop nvidia-persistenced
+sudo systemctl disable nvidia-persistenced
+
+# 470 の .run / CUDA 11.4 系を入れている場合、同梱バイナリを探す
+type -a nvidia-persistenced
+ls -l /usr/bin/nvidia-persistenced /usr/lib/nvidia*/bin/nvidia-persistenced 2>/dev/null
+
+# 470 付属で起動（パスは環境に合わせる）
+sudo /usr/bin/nvidia-persistenced --verbose
+# または NVIDIA 470 ブランチの nvidia-persistenced を入れ直す
+
+sudo nvidia-smi -i 0 -pm 1
+nvidia-smi -i 0 --query-gpu=persistence_mode,utilization.gpu,power.draw,pstate --format=csv
+```
+
+550 のパッケージを残したまま 470 モジュールだけ使う混在は避ける。K40 は **470 系ユーザー空間に揃える**。
+
+`gpu-reset` が「in use」で失敗したら:
+
+```bash
+sudo fuser -k /dev/nvidia0
+# それでもダメなら nvidia_uvm 再ロード（他 GPU コンテナも一瞬止まる）
+sudo systemctl stop docker
+sudo rmmod nvidia_uvm
+sudo nvidia-modprobe -u -c=0
+sudo systemctl start docker
+sudo nvidia-smi --gpu-reset -i 0
+sudo nvidia-smi -i 0 -pm 1
+```
+
+復旧後は Util が数 %〜数十 % 未満、VRAM 0、電力が下がることを確認。
+
 ### 4. 推論中に VRAM が増えない
 
 ```bash
@@ -111,14 +193,11 @@ SIGSEGV: segmentation violation
 
 **原因:** `ornith-1.5` は text + vision projector 同梱。ollama37 の clip は `qwen3vl_merger` 未対応。vision 付きだと llama_compat に落ちてクラッシュ。
 
-**今すぐ（再ビルド不要）:** compose に `OLLAMA_SKIP_PROJECTOR=1` を入れて **コンテナ再作成**（イメージはそのまま）。
+**対処:** 本リポジトリの `apply-qwen35-text-only-projector.sh` 入りイメージを使う（qwen35 系は projector を無視し、ネイティブ engine でテキスト専用ロード）。画像入力は非対応。
 
 ```bash
 docker exec ollama-k40c ollama run ornith-1.5:9b "hi"
-# テキストのみ。画像入力は非対応。
 ```
-
-**恒久:** 本リポジトリのパッチで qwen35 系は projector を無視してネイティブ engine のテキスト専用ロードにする。
 
 ### 8. Hub の `dogkeeper886/ollama37` を K40 に載せた
 

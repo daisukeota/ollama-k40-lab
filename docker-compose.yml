@@ -39,9 +39,6 @@ services:
       # K40 のみ。GeForce を掴むと sm_35 CUBIN と不一致で失敗/CPU 落ちする
       - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-0}
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
-      # ornith-1.5 等: library が qwen3vl_merger projector を同梱するが、
-      # ollama37 llama clip は未対応 → SIGSEGV。テキスト推論のみにする。
-      - OLLAMA_SKIP_PROJECTOR=${OLLAMA_SKIP_PROJECTOR:-1}
       # 任意: 調査時のみ
       # - OLLAMA_DEBUG=1
       # - GGML_CUDA_DEBUG=1

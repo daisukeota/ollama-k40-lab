@@ -46,9 +46,7 @@ Native Go engine already accepts `ssm_dt,alt:ssm_dt.bias`; K40 often still hits 
 unknown projector type: qwen3vl_merger
 ```
 
-The script makes qwen35-family loads **ignore the projector** and use the native ollama engine text-only.
-
-Compose also sets `OLLAMA_SKIP_PROJECTOR=1` so a llama_compat fallback cannot re-enter the crashing clip path.
+The script makes qwen35-family loads **ignore the projector** and use the native ollama engine text-only. Vision remains unsupported on Kepler/K40 for these models.
 
 ## Go CC floor (optional / legacy)
 
