@@ -97,29 +97,28 @@ docker exec ollama-k40c ollama -v
 docker exec ollama-k40c ollama pull deepseek-r1:7b
 ```
 
-### 7. `qwen35.rope.dimension_sections` / `missing tensor 'blk.0.ssm_dt'`（ornith / 新 Qwen3.5 GGUF）
+### 7. `qwen35.rope…` / `ssm_dt` / `exit status 2` + `qwen3vl_merger`（ornith）
 
-**症状 A:**
+**症状 A/B:** rope length / missing `ssm_dt` → GGUF 互換パッチ（再ビルド）が必要。
 
-```text
-key qwen35.rope.dimension_sections has wrong array length; expected 3, got 4
-```
-
-**症状 B（rope 解消後）:**
+**症状 C（ロード後 SIGSEGV）:**
 
 ```text
-missing tensor 'blk.0.ssm_dt'
+clip_init: failed ... unknown projector type: qwen3vl_merger
+SIGSEGV: segmentation violation
+... NewMtmdContext ...
 ```
 
-**原因:** ollama37 の llama.cpp が旧 GGUF 前提。`ornith-1.5` は `rope` 長さ4・`ssm_dt.bias`・層フラグが新しい。
+**原因:** `ornith-1.5` は text + vision projector 同梱。ollama37 の clip は `qwen3vl_merger` 未対応。vision 付きだと llama_compat に落ちてクラッシュ。
 
-**対処:** 本リポジトリの **v2.3.0-k40**（`apply-qwen35-rope-sections.sh` 込み）を再ビルドしてデプロイ。
+**今すぐ（再ビルド不要）:** compose に `OLLAMA_SKIP_PROJECTOR=1` を入れて **コンテナ再作成**（イメージはそのまま）。
 
 ```bash
-docker exec ollama-k40c ollama -v
-# 期待: 2.3.0-k40
 docker exec ollama-k40c ollama run ornith-1.5:9b "hi"
+# テキストのみ。画像入力は非対応。
 ```
+
+**恒久:** 本リポジトリのパッチで qwen35 系は projector を無視してネイティブ engine のテキスト専用ロードにする。
 
 ### 8. Hub の `dogkeeper886/ollama37` を K40 に載せた
 

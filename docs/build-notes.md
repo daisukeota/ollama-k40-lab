@@ -32,6 +32,7 @@ Applied after clone (see `patches/`):
 | Patch | Why |
 |-------|-----|
 | `apply-qwen35-rope-sections.sh` | Newer library GGUFs (ornith): rope sections 3\|4, `ssm_dt`\|`ssm_dt.bias`, per-layer recurrent flags |
+| `apply-qwen35-text-only-projector.sh` | Ignore `qwen3vl_merger` projector; text-only native engine (avoids SIGSEGV) |
 
 ## CMake architecture override
 
@@ -79,4 +80,5 @@ ollama37 v2.x is far past Ollama 0.5.0; JSON Schema in `/api/chat` `format` is e
 | `pull ... 412` on deepseek-r1 | Still on old v0.5.4 image — redeploy this ollama37-based build |
 | `rope.dimension_sections` … expected 3, got 4 | Need image with `apply-qwen35-rope-sections.sh` |
 | `missing tensor 'blk.0.ssm_dt'` | Same script — accept `ssm_dt.bias` + correct recurrent-layer flags |
+| `qwen3vl_merger` / SIGSEGV | Set `OLLAMA_SKIP_PROJECTOR=1` (compose default) or rebuild with text-only projector patch |
 | PaddleOCR also on this host | Do **not** give Paddle the K40; use GPU 1 or CPU |

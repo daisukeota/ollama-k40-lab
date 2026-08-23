@@ -36,11 +36,13 @@ WORKDIR /usr/local/src/ollama37
 
 # Accept qwen35 GGUF skew (rope sections, ssm_dt[.bias], recurrent layer flags).
 COPY patches/apply-qwen35-rope-sections.sh /tmp/apply-qwen35-rope-sections.sh
-RUN sed -i 's/\r$//' /tmp/apply-qwen35-rope-sections.sh \
+COPY patches/apply-qwen35-text-only-projector.sh /tmp/apply-qwen35-text-only-projector.sh
+RUN sed -i 's/\r$//' /tmp/apply-qwen35-rope-sections.sh /tmp/apply-qwen35-text-only-projector.sh \
     && if ! command -v python3 >/dev/null 2>&1 && ! command -v python >/dev/null 2>&1; then \
          (dnf install -y python3 || microdnf install -y python3 || yum install -y python3); \
        fi \
-    && bash /tmp/apply-qwen35-rope-sections.sh
+    && bash /tmp/apply-qwen35-rope-sections.sh \
+    && bash /tmp/apply-qwen35-text-only-projector.sh
 
 # If a Go-side CC floor still exists (older layouts), lower it to 3.5.
 RUN set -eux; \

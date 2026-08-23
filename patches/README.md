@@ -38,6 +38,18 @@ missing tensor 'blk.0.ssm_dt'
 
 Native Go engine already accepts `ssm_dt,alt:ssm_dt.bias`; K40 often still hits the llama.cpp loader, so this rewrite is required.
 
+## `apply-qwen35-text-only-projector.sh` (required for ornith-1.5)
+
+`ornith-1.5` ships a split vision projector (`qwen3vl_merger`). ollama37’s llama clip path does not support it and **SIGSEGVs** after:
+
+```text
+unknown projector type: qwen3vl_merger
+```
+
+The script makes qwen35-family loads **ignore the projector** and use the native ollama engine text-only.
+
+Compose also sets `OLLAMA_SKIP_PROJECTOR=1` so a llama_compat fallback cannot re-enter the crashing clip path.
+
 ## Go CC floor (optional / legacy)
 
 Older Ollama trees exposed:
