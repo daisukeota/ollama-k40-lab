@@ -10,46 +10,51 @@ test -f "$f"
 run_python() {
   local py="$1"
   "$py" - "$f" <<'PY'
+import re
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
-text = path.read_text()
+text = path.read_text(encoding="utf-8")
 if "ignoring split vision projector; loading text-only" in text:
     print(f"already patched {path}")
     raise SystemExit(0)
 
-old = """\tif len(projectors) == 0 {
-\t\ttextProcessor, err = model.NewTextProcessor(modelPath)
-\t} else {
-\t\terr = errors.New("split vision models aren't supported")
-\t}"""
+# Flexible whitespace: tabs or spaces, any indent depth.
+pattern = re.compile(
+    r"^(?P<indent>[ \t]*)if len\(projectors\) == 0 \{\n"
+    r"(?P=indent)(?P<inner>[ \t]+)textProcessor, err = model\.NewTextProcessor\(modelPath\)\n"
+    r"(?P=indent)\} else \{\n"
+    r"(?P=indent)(?P=inner)err = errors\.New\(\"split vision models aren't supported\"\)\n"
+    r"(?P=indent)\}",
+    re.MULTILINE,
+)
+m = pattern.search(text)
+if not m:
+    for i, line in enumerate(text.splitlines(), 1):
+        if "projectors" in line or "split vision" in line or "NewTextProcessor" in line:
+            if any(k in line for k in ("len(", "split vision", "NewTextProcessor", "else")):
+                print(f"near {i}: {line!r}", file=sys.stderr)
+    raise SystemExit(f"server.go projector anchor not found in {path}")
 
-new = """\tif len(projectors) == 0 {
-\t\ttextProcessor, err = model.NewTextProcessor(modelPath)
-\t} else if arch == "qwen35" || arch == "qwen35moe" || arch == "qwen3next" {
-\t\t// Library models like ornith-1.5 ship qwen3vl_merger. ollama37 llama clip
-\t\t// does not support it (SIGSEGV after unknown projector type). Text-only
-\t\t// on the native engine; vision remains unsupported on Kepler/K40.
-\t\tslog.Warn("ignoring split vision projector; loading text-only", "arch", arch, "projectors", len(projectors))
-\t\tprojectors = nil
-\t\ttextProcessor, err = model.NewTextProcessor(modelPath)
-\t} else {
-\t\terr = errors.New("split vision models aren't supported")
-\t}"""
+indent, inner = m.group("indent"), m.group("inner")
+new = (
+    f"{indent}if len(projectors) == 0 {{\n"
+    f"{indent}{inner}textProcessor, err = model.NewTextProcessor(modelPath)\n"
+    f"{indent}}} else if arch == \"qwen35\" || arch == \"qwen35moe\" || arch == \"qwen3next\" {{\n"
+    f"{indent}{inner}// Library models like ornith-1.5 ship qwen3vl_merger. ollama37 llama clip\n"
+    f"{indent}{inner}// does not support it (SIGSEGV after unknown projector type). Text-only\n"
+    f"{indent}{inner}// on the native engine; vision remains unsupported on Kepler/K40.\n"
+    f"{indent}{inner}slog.Warn(\"ignoring split vision projector; loading text-only\", \"arch\", arch, \"projectors\", len(projectors))\n"
+    f"{indent}{inner}projectors = nil\n"
+    f"{indent}{inner}textProcessor, err = model.NewTextProcessor(modelPath)\n"
+    f"{indent}}} else {{\n"
+    f"{indent}{inner}err = errors.New(\"split vision models aren't supported\")\n"
+    f"{indent}}}"
+)
 
-# Also accept spaces-only indentation variants from some checkouts
-if old not in text:
-    old_sp = old.replace("\t", "    ")
-    new_sp = new.replace("\t", "    ")
-    if old_sp in text:
-        text = text.replace(old_sp, new_sp, 1)
-    else:
-        raise SystemExit(f"server.go projector anchor not found in {path}")
-else:
-    text = text.replace(old, new, 1)
-
-path.write_text(text)
+text = pattern.sub(new, text, count=1)
+path.write_text(text, encoding="utf-8")
 print(f"patched {path} (qwen35 text-only when projector present)")
 PY
 }
