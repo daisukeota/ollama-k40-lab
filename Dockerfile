@@ -34,9 +34,12 @@ RUN git clone --depth 1 --branch "${OLLAMA37_REF}" https://github.com/dogkeeper8
 
 WORKDIR /usr/local/src/ollama37
 
-# Accept qwen35.rope.dimension_sections length 3 (legacy) or 4 (ornith / new library GGUF).
+# Accept qwen35 GGUF skew (rope sections, ssm_dt[.bias], recurrent layer flags).
 COPY patches/apply-qwen35-rope-sections.sh /tmp/apply-qwen35-rope-sections.sh
 RUN sed -i 's/\r$//' /tmp/apply-qwen35-rope-sections.sh \
+    && if ! command -v python3 >/dev/null 2>&1 && ! command -v python >/dev/null 2>&1; then \
+         (dnf install -y python3 || microdnf install -y python3 || yum install -y python3); \
+       fi \
     && bash /tmp/apply-qwen35-rope-sections.sh
 
 # If a Go-side CC floor still exists (older layouts), lower it to 3.5.

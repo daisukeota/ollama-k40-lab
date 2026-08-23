@@ -22,16 +22,21 @@ so the image contains native CUBIN for Tesla K40 (`sm_35`) only.
 
 ## `apply-qwen35-rope-sections.sh` (required for ornith-1.5)
 
-ollama37 (through `v2.3.0`) still loads `qwen35.rope.dimension_sections` as length **3**.  
-Newer Ollama library GGUFs (including `ornith-1.5:9b`) ship length **4**.
+ollama37 (through `v2.3.0`)’s llama.cpp path still mismatches newer library GGUFs:
 
-Without the patch:
+| Skew | Without patch | With patch |
+|------|---------------|------------|
+| `qwen35.rope.dimension_sections` | expects length **3** | accept **3 or 4** |
+| `blk.N.ssm_dt` | requires bare `ssm_dt` | also accept `ssm_dt.bias` |
+| hybrid layers | interval heuristic only | prefer `head_count_kv==0` (Go-compatible) |
+
+Without the ssm_dt fix:
 
 ```text
-key qwen35.rope.dimension_sections has wrong array length; expected 3, got 4
+missing tensor 'blk.0.ssm_dt'
 ```
 
-The script rewrites the loader to try length 4 first, then fall back to 3, so existing qwen3.5 and ornith both load.
+Native Go engine already accepts `ssm_dt,alt:ssm_dt.bias`; K40 often still hits the llama.cpp loader, so this rewrite is required.
 
 ## Go CC floor (optional / legacy)
 

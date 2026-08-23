@@ -97,17 +97,21 @@ docker exec ollama-k40c ollama -v
 docker exec ollama-k40c ollama pull deepseek-r1:7b
 ```
 
-### 7. `qwen35.rope.dimension_sections` … expected 3, got 4（ornith / 新 Qwen3.5 GGUF）
+### 7. `qwen35.rope.dimension_sections` / `missing tensor 'blk.0.ssm_dt'`（ornith / 新 Qwen3.5 GGUF）
 
-**症状:**
+**症状 A:**
 
 ```text
-Error: 500 Internal Server Error: llama runner process has terminated:
-error loading model: ... key qwen35.rope.dimension_sections has wrong array length;
-expected 3, got 4
+key qwen35.rope.dimension_sections has wrong array length; expected 3, got 4
 ```
 
-**原因:** ollama37 の llama.cpp が旧形式（長さ 3）固定。`ornith-1.5` など新しい library GGUF は長さ 4。
+**症状 B（rope 解消後）:**
+
+```text
+missing tensor 'blk.0.ssm_dt'
+```
+
+**原因:** ollama37 の llama.cpp が旧 GGUF 前提。`ornith-1.5` は `rope` 長さ4・`ssm_dt.bias`・層フラグが新しい。
 
 **対処:** 本リポジトリの **v2.3.0-k40**（`apply-qwen35-rope-sections.sh` 込み）を再ビルドしてデプロイ。
 
