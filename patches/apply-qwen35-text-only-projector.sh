@@ -20,6 +20,24 @@ if "ignoring split vision projector; loading text-only" in text:
     print(f"already patched {path}")
     raise SystemExit(0)
 
+# ollama37 >= v2.3.9 has upstream split-vision support for gemma4v and
+# qwen35. Preserve our existing K40 text-only qwen policy without overriding
+# the new gemma4v/gemma4uv routing or the projector loader.
+if 'projectorType(projectors[0]) == "gemma4v"' in text:
+    anchor = '\tif envconfig.NewEngine() || f.KV().OllamaEngineRequired() {\n'
+    if text.count(anchor) != 1:
+        raise SystemExit(f"engine gate anchor not unique in {path}")
+    guard = (
+        '\t\tif len(projectors) > 0 && (arch == "qwen35" || arch == "qwen35moe" || arch == "qwen3next") {\n'
+        '\t\t\tslog.Warn("ignoring split vision projector; loading text-only", "arch", arch, "projectors", len(projectors))\n'
+        '\t\t\tprojectors = nil\n'
+        '\t\t}\n'
+    )
+    text = text.replace(anchor, anchor + guard, 1)
+    path.write_text(text, encoding="utf-8")
+    print(f"patched {path} (preserve qwen text-only, retain Gemma4 vision routing)")
+    raise SystemExit(0)
+
 # Flexible whitespace: tabs or spaces, any indent depth.
 pattern = re.compile(
     r"^(?P<indent>[ \t]*)if len\(projectors\) == 0 \{\n"

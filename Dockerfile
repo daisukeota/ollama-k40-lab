@@ -8,11 +8,11 @@
 # those ship sm_37+ only.
 #
 # Toolchain: dogkeeper886/ollama37-builder (Rocky 8, CUDA 11.4, GCC 10, CMake 4, Go)
-# Source pin: OLLAMA37_REF (default v2.3.0 — ornith renderer/parser + qwen3.5 clamps)
+# Source pin: OLLAMA37_REF (default v2.3.9 — Gemma 4 split-vision support and audio projector fix)
 # =============================================================================
 
-ARG OLLAMA37_REF=v2.3.0
-ARG OLLAMA_VERSION=2.3.0-k40
+ARG OLLAMA37_REF=v2.3.9
+ARG OLLAMA_VERSION=2.3.9-k40
 ARG CMAKE_CUDA_ARCHITECTURES=35-real
 
 # -----------------------------------------------------------------------------
@@ -43,6 +43,19 @@ RUN sed -i 's/\r$//' /tmp/apply-qwen35-rope-sections.sh /tmp/apply-qwen35-text-o
        fi \
     && bash /tmp/apply-qwen35-rope-sections.sh \
     && bash /tmp/apply-qwen35-text-only-projector.sh
+
+# Backport the encoder-free Gemma 4 audio projector fix from ollama37 v2.3.9.
+# Upstream: https://github.com/dogkeeper886/ollama37/issues/568
+# The graph constructor divides by patch_size, which audio did not initialize.
+RUN set -eux; \
+    f=llama/llama.cpp/tools/mtmd/clip.cpp; \
+    if grep -Fq 'hparams.patch_size = 1;' "$f"; then \
+      echo 'Gemma4 audio patch-size guard already present'; \
+    else \
+      test "$(grep -cF 'hparams.n_mel_bins = 640;' "$f")" = 1; \
+      sed -i '/hparams\.n_mel_bins = 640;/a\                        hparams.patch_size = 1;' "$f"; \
+      grep -A 1 -F 'hparams.n_mel_bins = 640;' "$f" | grep -F 'hparams.patch_size = 1;'; \
+    fi
 
 # If a Go-side CC floor still exists (older layouts), lower it to 3.5.
 RUN set -eux; \

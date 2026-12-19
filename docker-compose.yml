@@ -10,8 +10,8 @@
 #   - Port 11434 must be free (stop ollama-k40c-v0314 first if replacing it)
 #
 # Build args (optional):
-#   OLLAMA37_REF=v2.3.0              # dogkeeper886/ollama37 git tag
-#   OLLAMA_VERSION=2.3.0-k40         # string baked into `ollama -v`
+#   OLLAMA37_REF=v2.3.9              # dogkeeper886/ollama37 git tag
+#   OLLAMA_VERSION=2.3.9-k40         # string baked into `ollama -v`
 #   CMAKE_CUDA_ARCHITECTURES=35-real # native CUBIN for K40 only
 
 services:
@@ -20,8 +20,8 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        OLLAMA37_REF: ${OLLAMA37_REF:-v2.3.0}
-        OLLAMA_VERSION: ${OLLAMA_VERSION:-2.3.0-k40}
+        OLLAMA37_REF: ${OLLAMA37_REF:-v2.3.9}
+        OLLAMA_VERSION: ${OLLAMA_VERSION:-2.3.9-k40}
         CMAKE_CUDA_ARCHITECTURES: ${CMAKE_CUDA_ARCHITECTURES:-35-real}
     image: ollama-k40-lab:local
     container_name: ollama-k40c
@@ -34,11 +34,21 @@ services:
       # Reuse old volume name if migrating from ollama-v0.3.14-cc35-dokploy:
       #   ollama_v0314_data:/root/.ollama
       - ollama_k40_data:/root/.ollama
+      # NVIDIA Container Toolkit が 470 系ライブラリを注入しない場合の補完。
+      # ホストの実ドライバディレクトリを読み取り専用で使用する。
+      - type: bind
+        source: ${NVIDIA_LEGACY_DRIVER_DIR:-/usr/lib/x86_64-linux-gnu/nvidia/tesla-470}
+        target: /opt/nvidia/tesla-470
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       - OLLAMA_HOST=0.0.0.0:11434
       # K40 のみ。GeForce を掴むと sm_35 CUBIN と不一致で失敗/CPU 落ちする
       - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-0}
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      # Sapphire で検証済みの検索パス。通常の NVIDIA ランタイムパスも保持。
+      - LD_LIBRARY_PATH=/opt/nvidia/tesla-470:/usr/lib/ollama:/usr/local/nvidia/lib:/usr/local/nvidia/lib64
       # 任意: 調査時のみ
       # - OLLAMA_DEBUG=1
       # - GGML_CUDA_DEBUG=1

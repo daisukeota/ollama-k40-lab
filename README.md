@@ -6,7 +6,7 @@ NVIDIA **Tesla K40** (Compute Capability **3.5**) 向けに、[dogkeeper886/olla
 
 - 上流: Kepler（CC 3.5/3.7）非サポート
 - Hub の ollama37: **sm_37 起点**（`sm_35` なし）→ K40 不可
-- 本リポジトリ: ollama37 **v2.3.0** ソース + `CMAKE_CUDA_ARCHITECTURES=35-real` + K40 用 rope パッチ
+- 本リポジトリ: ollama37 **v2.3.9** ソース + `CMAKE_CUDA_ARCHITECTURES=35-real` + K40 用 rope / projector パッチ
 
 ## ゴール
 
@@ -15,10 +15,30 @@ NVIDIA **Tesla K40** (Compute Capability **3.5**) 向けに、[dogkeeper886/olla
 | GPU | Tesla K40 (`sm_35`) |
 | ホストドライバ | **470 系**（Kepler 最終） |
 | CUDA（ビルド） | **11.4**（`dogkeeper886/ollama37-builder`） |
-| Ollama 系 | **ollama37 v2.3.0** ベース（`ollama -v` → `2.3.0-k40`） |
+| Ollama 系 | **ollama37 v2.3.9** ベース（`ollama -v` → `2.3.9-k40`） |
 | デプロイ | Dokploy Compose |
 
-Qwen3.5 / `ornith-1.5` など ollama37 が追従している世代を K40 で動かすことが目的です。
+Qwen3.5 / `ornith-1.5` / Gemma 4 など ollama37 が追従している世代を K40 で動かすことが目的です。
+
+### NVIDIA 470 系ライブラリの補完（Dokploy パッチ不要）
+
+ホストの NVIDIA ドライバが正常でも、NVIDIA Container Toolkit が `libcuda.so.1` や `libnvidia-ml.so.1` を注入しない場合があります。本 Compose はホストのドライバディレクトリを読み取り専用でマウントし、通常のライブラリ検索パスに追加します。ホストの NVIDIA ドライバや Docker のグローバル設定は変更しません。
+
+- 既定のパス: `/usr/lib/x86_64-linux-gnu/nvidia/tesla-470`（sapphire の Debian 系 470.256.02 で検証）
+- 異なる配置の K40 ホストでは、`NVIDIA_LEGACY_DRIVER_DIR` を **実際の 470 系ライブラリディレクトリ** に設定してください。Dokploy の環境変数またはローカルの `.env` で指定できます。
+- ディレクトリには `libcuda.so.1` と `libnvidia-ml.so.1` および各リンク先の実体が必要です。ホストのドライバと異なるバージョンのライブラリを混在させないでください。
+- パスが存在しない場合は Compose を失敗させ、空のディレクトリの自動作成を防ぎます。ホストの `/usr/lib` 全体や Docker ソケットはマウントしません。
+- 以前の Dokploy `docker-compose.yml` パッチを解除し、GitHub の `main` の Compose を利用してください。既存の `ollama_k40_data` モデルボリュームと GPU 指定は保持されます。
+
+ホストでパスを確認する例:
+
+```bash
+nvidia-smi
+readlink -f /usr/lib/x86_64-linux-gnu/libcuda.so.1
+readlink -f /usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1
+```
+
+デプロイ後に `docker exec ollama-k40c nvidia-smi` と `docker exec ollama-k40c ollama ps` で GPU の認識・モデルの割り当てを確認してください。別ホストでの動作を保証するものではありません。
 
 ## クイックスタート（Dokploy）
 
@@ -66,7 +86,7 @@ docker compose up -d
 ollama37 のタグを上げる場合:
 
 ```bash
-docker compose build --build-arg OLLAMA37_REF=v2.3.0 --build-arg OLLAMA_VERSION=2.3.0-k40
+docker compose build --build-arg OLLAMA37_REF=v2.3.9 --build-arg OLLAMA_VERSION=2.3.9-k40
 ```
 
 > Hub の `dogkeeper886/ollama37` を pull して K40 で動かさないでください。必ず本 Dockerfile で `35-real` をビルドします。
@@ -74,11 +94,11 @@ docker compose build --build-arg OLLAMA37_REF=v2.3.0 --build-arg OLLAMA_VERSION=
 ## ビルドでやっていること
 
 1. `dogkeeper886/ollama37-builder`（Rocky 8 / CUDA 11.4 / GCC 10 / CMake 4 / Go）を利用
-2. `dogkeeper886/ollama37` を `OLLAMA37_REF`（既定 `v2.3.0`）で shallow clone
+2. `dogkeeper886/ollama37` を `OLLAMA37_REF`（既定 `v2.3.9`）で shallow clone
 3. `apply-qwen35-rope-sections.sh` で rope.dimension_sections の 3/4 両対応を入れる
 4. CMake preset `CUDA 11 K80` のツールチェーンを使い、**`-DCMAKE_CUDA_ARCHITECTURES=35-real`** で上書き
 5. `cmake --build` / `--install` で `dist/lib/ollama` を生成
-6. `go build` して `2.3.0-k40` をバージョン文字列に焼き込み
+6. `go build` して `2.3.9-k40` をバージョン文字列に焼き込み
 7. slim な Rocky 8 minimal ランタイムへバイナリ・GGML/CUDA・libstdc++ をコピー
 
 詳細は [docs/build-notes.md](docs/build-notes.md)。
