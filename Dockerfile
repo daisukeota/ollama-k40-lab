@@ -8,11 +8,11 @@
 # those ship sm_37+ only.
 #
 # Toolchain: dogkeeper886/ollama37-builder (Rocky 8, CUDA 11.4, GCC 10, CMake 4, Go)
-# Source pin: OLLAMA37_REF (default v2.3.0 — ornith renderer/parser + qwen3.5 clamps)
+# Source pin: OLLAMA37_REF (default v2.3.9 — Gemma 4 split-vision support and audio projector fix)
 # =============================================================================
 
-ARG OLLAMA37_REF=v2.3.0
-ARG OLLAMA_VERSION=2.3.0-k40
+ARG OLLAMA37_REF=v2.3.9
+ARG OLLAMA_VERSION=2.3.9-k40
 ARG CMAKE_CUDA_ARCHITECTURES=35-real
 
 # -----------------------------------------------------------------------------
