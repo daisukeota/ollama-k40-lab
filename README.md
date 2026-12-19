@@ -141,3 +141,30 @@ Ollama / ollama37 本体は MIT。本リポジトリの Dockerfile / ドキュ�
 - [dogkeeper886/ollama-k80-lab](https://github.com/dogkeeper886/ollama-k80-lab)
 - [daisukeota/ollama-v0.3.14-cc35-dokploy](https://github.com/daisukeota/ollama-v0.3.14-cc35-dokploy)
 - [OpenFoodFlow ollama-structured-outputs](https://github.com/daisukeota/openfoodflow/blob/main/docs/operations/ollama-structured-outputs.md)（プライベートの場合はローカル docs を参照）
+
+
+## Gemma 4 E4B: GPU レイヤー固定と CPU 表示の解釈
+
+sapphire の Tesla K40c (11,441 MiB)、ollama37 v2.3.9-k40 で `gemma4:e4b-it-q4_K_M` を検証しました。Open WebUI の管理者 > モデル > 対象モデルの高度なパラメータを以下に設定します。
+
+| パラメータ | 設定 |
+|---|---|
+| Function Calling | Native |
+| `num_ctx` | 16384 |
+| `num_gpu` | 43（E4B の全推論レイヤー数） |
+
+明示的な `num_gpu=43` でロードが成功し、ログは `offloaded 43/43 layers to GPU`。VRAM 使用量 4,312 MiB、空き 7,129 MiB（他モデルなし）。`ollama ps` の 40%/60% CPU/GPU は推論レイヤーの CPU 実行率ではありません。
+
+- 入力埋め込み、per-layer token embedding、および画像・音声の重みの一部は設計上ホストメモリに配置されます（[上流の実装](https://github.com/dogkeeper886/ollama37/blob/v2.3.9/ml/backend/ggml/ggml.go#L387-L403)）。
+- 実ログではモデル重み GPU 2.9 GiB / CPU 3.6 GiB、KV キャッシュ GPU 318.5 MiB、compute graph GPU 728.6 MiB / CPU 26 MiB。CPU 使用が完全にゼロになるわけではありません。
+- GPU レイヤー数を明示すると、GPU メモリ割り当て失敗時に自動でレイヤー数を減らす動作を抑制できます。ただし GPU 認識失敗時なども絶対に CPU 実行しない保証ではありません。ロードログで実配置を確認してください。他モデルに 43 を一律適用しないでください。
+- このフォークの CUDA 11.4 向け Flash Attention 判定は CC 7.0 のみ許可しており、K40 (CC 3.5) は対象外です（[上流の実装](https://github.com/dogkeeper886/ollama37/blob/v2.3.9/ml/device.go#L442-L465)）。Flash Attention に依存する KV 量子化も未適用です。
+- 環境変数やコンテナの全診断ログには認証情報が含まれる可能性があるため、共有せず限定ログで確認してください。
+
+```bash
+docker exec ollama-k40c ollama ps
+docker exec ollama-k40c nvidia-smi
+docker logs --since 10m ollama-k40c 2>&1 | grep -E 'msg="offloaded [0-9]+/[0-9]+ layers to GPU"'
+```
+
+API を直接利用する場合も `options: {"num_ctx":16384,"num_gpu":43}` を指定してください。Open WebUI のモデル固有設定であり、他ホストへ共通展開する Compose の既定値は変更しません。
