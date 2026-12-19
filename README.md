@@ -168,3 +168,18 @@ docker logs --since 10m ollama-k40c 2>&1 | grep -E 'msg="offloaded [0-9]+/[0-9]+
 ```
 
 API を直接利用する場合も `options: {"num_ctx":16384,"num_gpu":43}` を指定してください。Open WebUI のモデル固有設定であり、他ホストへ共通展開する Compose の既定値は変更しません。
+
+
+### E4B: long MCP tool schema の `num_batch` チューニング（2026-12-20 JST）
+
+同じ 40 個の人工ツール定義（プロンプト評価 10,552 tokens）を Ollama の `/api/chat` へ送信し、`num_ctx=16384`、`num_gpu=43`、`think=false`、`num_predict=8` を固定した。各回 `keep_alive=0` でモデルを解放し、512 → 1024 → 2048 と逆順で各 2 回測定。VRAM は nvidia-smi の定期サンプリングによる最大観測値。
+
+| num_batch | Prefill tokens/s (1回目 / 2回目) | 平均 tokens/s | 平均 prefill 時間 | 最大観測 VRAM |
+|---:|---:|---:|---:|---:|
+| 512 | 366.02 / 366.02 | 366.02 | 28.829 s | 4314 MiB |
+| 1024 | 373.08 / 372.86 | 372.97 | 28.292 s | 4827 MiB |
+| 2048 | 372.18 / 371.08 | 371.63 | 28.394 s | 5385 MiB |
+
+6 回すべて成功、43/43 GPU レイヤーを維持。1024 は 512 より平均約 1.9% 高速。2048 に増やしても改善せず VRAM 消費が増えるため、Open WebUI の E4B 固有設定に **num_batch=1024** を保存した。さらに 52 個の人工ツール定義（13,725 tokens）で指定した関数名・引数による Native Function Calling の生成を確認（37.695 s、364.11 tokens/s、最大観測 VRAM 4831 MiB）。ツール自体は実行していない。
+
+これは人工入力による比較であり、実際の MCP スキーマや画像付き入力の処理速度・VRAM 使用量は異なる。Compose、Ollama バイナリ、他モデル、他ホストの共通設定は変更しない。
