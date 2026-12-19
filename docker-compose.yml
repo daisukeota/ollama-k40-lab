@@ -10,8 +10,8 @@
 #   - Port 11434 must be free (stop ollama-k40c-v0314 first if replacing it)
 #
 # Build args (optional):
-#   OLLAMA37_REF=v2.3.0              # dogkeeper886/ollama37 git tag
-#   OLLAMA_VERSION=2.3.0-k40         # string baked into `ollama -v`
+#   OLLAMA37_REF=v2.3.9              # dogkeeper886/ollama37 git tag
+#   OLLAMA_VERSION=2.3.9-k40         # string baked into `ollama -v`
 #   CMAKE_CUDA_ARCHITECTURES=35-real # native CUBIN for K40 only
 
 services:
@@ -20,8 +20,8 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        OLLAMA37_REF: ${OLLAMA37_REF:-v2.3.0}
-        OLLAMA_VERSION: ${OLLAMA_VERSION:-2.3.0-k40}
+        OLLAMA37_REF: ${OLLAMA37_REF:-v2.3.9}
+        OLLAMA_VERSION: ${OLLAMA_VERSION:-2.3.9-k40}
         CMAKE_CUDA_ARCHITECTURES: ${CMAKE_CUDA_ARCHITECTURES:-35-real}
     image: ollama-k40-lab:local
     container_name: ollama-k40c
